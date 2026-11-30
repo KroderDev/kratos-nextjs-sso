@@ -26,7 +26,7 @@
     "@iconify/types": "^2.0.0",
     "@icons-pack/react-simple-icons": "^13.15.1",
     "@ory/client-fetch": "1.22.66",
-    "@ory/nextjs": "1.0.0-rc.1",
+    "@ory/nextjs": "1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "input-otp": "^1.5.0",

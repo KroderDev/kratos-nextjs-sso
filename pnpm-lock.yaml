@@ -200,8 +200,8 @@ importers:
         specifier: 1.22.66
         version: 1.22.66
       '@ory/nextjs':
-        specifier: 1.0.0-rc.1
-        version: 1.0.0-rc.1(next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        specifier: 1.0.0
+        version: 1.0.0(next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -896,17 +896,17 @@ packages:
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
     engines: {node: '>=12.4.0'}
 
-  '@ory/client-fetch@1.22.22':
-    resolution: {integrity: sha512-MEoPKIRWETj6mTsJnWVCMJTFpZ/40885YZJUEc1vM7v7AwjLBgJPE7xsm2QvSYCSAiLBzbROETxEtvZiRCzYJw==}
-
   '@ory/client-fetch@1.22.66':
     resolution: {integrity: sha512-teGEdSeVL7RwNPFNfl5hZM/f54B9pnXUt18pK8y3Zoj2PPbkbQSXV5cBhPK1wR8IAiImc22GtdWNGeRSQ2qQxA==}
 
-  '@ory/nextjs@1.0.0-rc.1':
-    resolution: {integrity: sha512-6qd2OIlhWr9hnMEUumPzCBwd1Fmp7IO6SffpTOx8SCU5PnIW6cJn1nCepbaqP1M0L0AaV0ebMC/BFweYJKNEaQ==}
+  '@ory/nextjs@1.0.0':
+    resolution: {integrity: sha512-l+51ureHqZW5issQ0oc2ZjG06QAZT6tzJAuy+v8TGPF6GNRRPn+F/XbYuvn5MO+NE6AXiUhW+5vVEvCZ6xzBBg==}
     peerDependencies:
       next: '>=13.1.0'
-      react: '>=16.0.0'
+      react: '>=18.2.0'
+
+  '@ory/ssr@1.0.0':
+    resolution: {integrity: sha512-itlmyXL2npIlJPysCVVzrtFOrJdG5ylcphaNbRyAkew/f5UHo54+rho3Pnp1Zbqh3d5XLSHQ0jcZVgaSqH753A==}
 
   '@oxc-project/types@0.153.0':
     resolution: {integrity: sha512-jSNrRIyvPVLL5E1z/tS5zLAprosGz/FuI1PWwEOz59j3E4TTTzSpqKb/RDGqJhhW0QHYISGXxq582wGx6T11Tw==}
@@ -4052,17 +4052,20 @@ snapshots:
 
   '@nolyfill/is-core-module@1.0.39': {}
 
-  '@ory/client-fetch@1.22.22': {}
-
   '@ory/client-fetch@1.22.66': {}
 
-  '@ory/nextjs@1.0.0-rc.1(next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@ory/nextjs@1.0.0(next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@ory/client-fetch': 1.22.22
-      cookie: 1.1.1
+      '@ory/client-fetch': 1.22.66
+      '@ory/ssr': 1.0.0
       next: 16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      psl: 1.15.0
       react: 19.3.1
+
+  '@ory/ssr@1.0.0':
+    dependencies:
+      '@ory/client-fetch': 1.22.66
+      cookie: 1.1.1
+      psl: 1.15.0
       set-cookie-parser: 2.7.2
 
   '@oxc-project/types@0.153.0': {}
