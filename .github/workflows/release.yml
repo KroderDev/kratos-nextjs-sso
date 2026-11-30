@@ -157,7 +157,7 @@ jobs:
             NEXT_PUBLIC_ORY_REGISTRATION_ENABLED=${{ env.NEXT_PUBLIC_ORY_REGISTRATION_ENABLED }}
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v3.8.1
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign image
         env:
