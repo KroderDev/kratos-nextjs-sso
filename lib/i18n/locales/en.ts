@@ -63,6 +63,8 @@ export const en = {
       boundaryLabel: "Security",
       boundaryValue: "Account protected",
       footerPrivate: "Secure account access",
+      // Retained for auth footer callers using the previous key.
+      footerProtected: "Protected browser session",
       loadingForm: "Loading authentication form",
     },
     legal: {
