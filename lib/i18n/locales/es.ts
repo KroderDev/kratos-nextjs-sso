@@ -65,6 +65,7 @@ export const es: TranslationKeys = {
       boundaryLabel: "Seguridad",
       boundaryValue: "Cuenta protegida",
       footerPrivate: "Acceso seguro a la cuenta",
+      footerProtected: "Sesión de navegador protegida",
       loadingForm: "Cargando formulario de autenticación",
     },
     legal: {
