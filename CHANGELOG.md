@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.7.2](https://github.com/KroderDev/kratos-nextjs-sso/compare/v0.7.1...v0.7.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** bump minimatch override to 11.0.10 ([74f3bf3](https://github.com/KroderDev/kratos-nextjs-sso/commit/74f3bf38e2888b3a96b5949382413d64e984a42d))
+* **i18n:** restore legacy auth footer translations ([f536e36](https://github.com/KroderDev/kratos-nextjs-sso/commit/f536e36ab6ce1c459603b271b25e61f333d139e3))
+* **i18n:** restore legacy auth footer translations ([2eb524c](https://github.com/KroderDev/kratos-nextjs-sso/commit/2eb524c93e12ddd7b486598e524f1a09373cadf4))
+* **proxy:** configure trustedOrigins for @ory/nextjs 1.1.0 ([9b1f39c](https://github.com/KroderDev/kratos-nextjs-sso/commit/9b1f39c413ea5de12d2c9fa8367fd0134b519d6c))
+
+
+### Refactoring
+
+* **proxy:** remove unreachable catch branches in trusted-origin helpers ([0b25f56](https://github.com/KroderDev/kratos-nextjs-sso/commit/0b25f568f3a0a973e172792b7db469cfa721c0ca))
+
+
+### Dependencies
+
+* **deps-dev:** bump jsdom from 30.1.3 to 31.0.1 ([d5b19c5](https://github.com/KroderDev/kratos-nextjs-sso/commit/d5b19c527cf8c3e262012cb4d63122e08b4444ba))
+* **deps-dev:** bump the dev-dependencies group across 1 directory with 4 updates ([12c5d80](https://github.com/KroderDev/kratos-nextjs-sso/commit/12c5d80051dfbc70052414615c420fc4c20f59a0))
+* **deps:** bump actions/attest-build-provenance from 2 to 4 ([8617723](https://github.com/KroderDev/kratos-nextjs-sso/commit/861772390b730dfa02ae5fc0786b582d34049270))
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 ([1ab0365](https://github.com/KroderDev/kratos-nextjs-sso/commit/1ab0365bfe679922d0e77af97f5b63495a7e9907))
+* **deps:** bump docker/build-push-action from 6 to 7 ([6e03c7b](https://github.com/KroderDev/kratos-nextjs-sso/commit/6e03c7b260897dcdb1a7274ec96550e3d23245c4))
+* **deps:** bump docker/metadata-action from 5 to 6 ([d9ba8ca](https://github.com/KroderDev/kratos-nextjs-sso/commit/d9ba8ca8c0d8ef26325d722b10dae3aba022ef09))
+* **deps:** bump docker/setup-buildx-action from 3 to 4 ([b790aa4](https://github.com/KroderDev/kratos-nextjs-sso/commit/b790aa42ddbaa4edc742e0d1800d61832e929c33))
+* **deps:** bump sigstore/cosign-installer from 3.8.1 to 4.1.4 ([13147c7](https://github.com/KroderDev/kratos-nextjs-sso/commit/13147c7049377732dd7c9506a815fc43f8f8003c))
+* **deps:** bump the production-dependencies group across 1 directory with 8 updates ([5337fd7](https://github.com/KroderDev/kratos-nextjs-sso/commit/5337fd76545c4bc0c99e2019d8a0cd48c55b16c1))
+
 ## [0.7.1](https://github.com/KroderDev/kratos-nextjs-sso/compare/v0.7.0...v0.7.1) (2026-11-24)
 
 
