@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { rewriteOryResponseLocation } from "./lib/ory/url";
 import { getForwardedOrigin, isValidApplicationOrigin } from "./lib/ory/request";
+import { httpOrigin } from "./lib/ory/security";
 import {
   formatClearLogoutContinuationCookie,
   isSecureOrigin,
@@ -13,9 +14,69 @@ import { formatSettingsAreaCookie } from "./lib/ory/settings-state";
 import { getSettingsArea } from "./components/ory/settings-sections";
 import oryConfig, { appBaseUrl, isOryConfigured } from "./ory.config";
 
-const oryMiddleware = createOryMiddleware({
-  project: oryConfig.project,
-});
+const DEFAULT_LOCAL_TRUSTED_ORIGIN = "http://localhost:3000";
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+let cachedTrustedOriginsKey: string | undefined;
+let cachedOryMiddleware: ReturnType<typeof createOryMiddleware> | undefined;
+
+function isLoopbackOrigin(origin: string): boolean {
+  const { hostname } = new URL(origin);
+  return (
+    LOOPBACK_HOSTNAMES.has(hostname) ||
+    /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.localhost$/.test(hostname)
+  );
+}
+
+function getHostHeaderOrigin(
+  request: NextRequest,
+  normalizedRequestOrigin: string | undefined,
+): string | undefined {
+  const host = request.headers.get("host")?.trim();
+  if (!host || !normalizedRequestOrigin) {
+    return undefined;
+  }
+
+  return httpOrigin(`${new URL(normalizedRequestOrigin).protocol}//${host}`);
+}
+
+function resolveOryTrustedOrigins(
+  configuredOrigin: string | undefined,
+  request: NextRequest,
+  requestOrigin: string,
+): string[] {
+  if (configuredOrigin) {
+    return [configuredOrigin];
+  }
+
+  const normalizedRequestOrigin = httpOrigin(requestOrigin);
+  const loopbackOrigins = new Set<string>();
+  for (const candidate of [
+    normalizedRequestOrigin,
+    getHostHeaderOrigin(request, normalizedRequestOrigin),
+  ]) {
+    if (candidate && isLoopbackOrigin(candidate)) {
+      loopbackOrigins.add(candidate);
+    }
+  }
+
+  return loopbackOrigins.size > 0
+    ? Array.from(loopbackOrigins)
+    : [DEFAULT_LOCAL_TRUSTED_ORIGIN];
+}
+
+function getOryMiddleware(trustedOrigins: string[]) {
+  const key = trustedOrigins.join(",");
+  if (!cachedOryMiddleware || cachedTrustedOriginsKey !== key) {
+    cachedOryMiddleware = createOryMiddleware({
+      project: oryConfig.project,
+      trustedOrigins,
+    });
+    cachedTrustedOriginsKey = key;
+  }
+
+  return cachedOryMiddleware;
+}
 
 /**
  * Checks whether an incoming host candidate matches the configured application host,
@@ -137,13 +198,15 @@ export async function proxy(request: NextRequest) {
 
   const requestOrigin = resolveRequestOrigin(request, appBaseUrl);
 
+  let configuredOrigin: string | undefined;
   if (appBaseUrl) {
-    try {
-      if (new URL(appBaseUrl).origin !== requestOrigin) {
-        console.error(`[SSO Origin Mismatch] appBaseUrl=${new URL(appBaseUrl).origin} requestOrigin=${requestOrigin} host=${request.headers.get("host")} x-f-host=${request.headers.get("x-forwarded-host")} x-f-proto=${request.headers.get("x-forwarded-proto")} pathname=${request.nextUrl.pathname}`);
-        return new NextResponse("Invalid application origin", { status: 400 });
-      }
-    } catch {
+    if (!isValidApplicationOrigin(appBaseUrl)) {
+      return new NextResponse("Invalid application origin", { status: 400 });
+    }
+
+    configuredOrigin = new URL(appBaseUrl).origin;
+    if (configuredOrigin !== requestOrigin) {
+      console.error(`[SSO Origin Mismatch] appBaseUrl=${configuredOrigin} requestOrigin=${requestOrigin} host=${request.headers.get("host")} x-f-host=${request.headers.get("x-forwarded-host")} x-f-proto=${request.headers.get("x-forwarded-proto")} pathname=${request.nextUrl.pathname}`);
       return new NextResponse("Invalid application origin", { status: 400 });
     }
   }
@@ -173,7 +236,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const response = await oryMiddleware(request);
+  const trustedOrigins = resolveOryTrustedOrigins(
+    configuredOrigin,
+    request,
+    requestOrigin,
+  );
+  const response = await getOryMiddleware(trustedOrigins)(request);
   const rewritten = rewriteOryResponseLocation(response, requestOrigin);
   const completionUrl = new URL(LOGOUT_COMPLETE_PATH, requestOrigin).href;
   const params = request.nextUrl.searchParams;

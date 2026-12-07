@@ -90,7 +90,9 @@ closed. Requests with a forwarded origin that does not match the configured
 application URL receive `400` before any Ory request is made. The matcher also
 covers the application flow, dashboard, consent, logout, and error routes so
 they receive the same origin check; Ory middleware itself is invoked only for
-Ory endpoint paths.
+Ory endpoint paths, initialized lazily with `@ory/nextjs`'s `trustedOrigins`
+set to the validated application origin (falling back only to loopback origins
+when `NEXT_PUBLIC_APP_URL` is unset outside production).
 
 ## Provider URL Validation
 
