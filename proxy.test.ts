@@ -45,6 +45,7 @@ vi.mock("./ory.config", () => ({
   get oryProviderOrigin() { return state.oryCanonicalUrl || state.orySdkUrl; },
 }));
 
+import { createOryMiddleware } from "@ory/nextjs/middleware";
 import { rewriteOryResponseLocation } from "./lib/ory/url";
 import { proxy } from "./proxy";
 
@@ -57,6 +58,7 @@ describe("proxy", () => {
     state.middlewareResponse = undefined;
     state.middlewareCalls = [];
     state.rewriteCalls = [];
+    vi.mocked(createOryMiddleware).mockClear();
     vi.mocked(rewriteOryResponseLocation).mockClear();
   });
 
@@ -519,6 +521,112 @@ describe("proxy", () => {
       expect(logged).not.toContain("provider.example");
     } finally {
       errorSpy.mockRestore();
+    }
+  });
+
+  it("configures trustedOrigins from normalized appBaseUrl and caches the Ory middleware", async () => {
+    state.appBaseUrl = "https://Auth.Example.Com:443/";
+    const createRequest = () =>
+      new NextRequest("http://internal:3000/self-service/login/browser", {
+        headers: {
+          "x-forwarded-host": "auth.example.com",
+          "x-forwarded-proto": "https",
+        },
+      });
+
+    const first = await proxy(createRequest());
+    const second = await proxy(createRequest());
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(state.middlewareCalls).toHaveLength(2);
+    expect(createOryMiddleware).toHaveBeenCalledTimes(1);
+    const options = vi.mocked(createOryMiddleware).mock.calls[0]?.[0];
+    expect(options).toEqual({
+      project: { name: "test-project" },
+      trustedOrigins: ["https://auth.example.com"],
+    });
+
+    const actual = await vi.importActual<typeof import("@ory/nextjs/middleware")>(
+      "@ory/nextjs/middleware",
+    );
+    expect(() => actual.createOryMiddleware(options)).not.toThrow();
+  });
+
+  it("trusts only loopback origins when appBaseUrl is unset in non-production", async () => {
+    state.appBaseUrl = undefined;
+
+    await proxy(
+      new NextRequest("http://127.0.0.1:3002/self-service/login/browser", {
+        headers: {
+          "x-forwarded-host": "127.0.0.1:3002",
+          "x-forwarded-proto": "http",
+        },
+      }),
+    );
+    await proxy(
+      new NextRequest("http://[::1]:3005/self-service/login/browser", {
+        headers: { host: "[::1]:3005" },
+      }),
+    );
+    await proxy(
+      new NextRequest("https://attacker.example/self-service/login/browser", {
+        headers: { host: "attacker.example" },
+      }),
+    );
+
+    const calls = vi.mocked(createOryMiddleware).mock.calls.map(([options]) => options);
+    expect(calls).toEqual([
+      {
+        project: { name: "test-project" },
+        trustedOrigins: ["http://127.0.0.1:3002"],
+      },
+      {
+        project: { name: "test-project" },
+        trustedOrigins: ["http://localhost:3005", "http://[::1]:3005"],
+      },
+      {
+        project: { name: "test-project" },
+        trustedOrigins: ["http://localhost:3000"],
+      },
+    ]);
+
+    const actual = await vi.importActual<typeof import("@ory/nextjs/middleware")>(
+      "@ory/nextjs/middleware",
+    );
+    for (const options of calls) {
+      expect(() => actual.createOryMiddleware(options)).not.toThrow();
+    }
+  });
+
+  it("returns 400 when appBaseUrl embeds credentials", async () => {
+    state.appBaseUrl = "https://user:pass@auth.example.com";
+
+    const response = await proxy(
+      new NextRequest("https://auth.example.com/self-service/login/browser"),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("Invalid application origin");
+    expect(state.middlewareCalls).toHaveLength(0);
+    expect(createOryMiddleware).not.toHaveBeenCalled();
+  });
+
+  it("loads cleanly with the real Ory middleware when unconfigured and appBaseUrl is empty", async () => {
+    state.isOryConfigured = false;
+    state.appBaseUrl = "";
+    vi.resetModules();
+    vi.doUnmock("@ory/nextjs/middleware");
+
+    try {
+      const freshProxy = await import("./proxy");
+      const response = await freshProxy.proxy(
+        new NextRequest("http://127.0.0.1:3001/self-service/login/browser"),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    } finally {
+      vi.resetModules();
     }
   });
 });
