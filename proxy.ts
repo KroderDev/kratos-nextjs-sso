@@ -21,30 +21,23 @@ let cachedTrustedOriginsKey: string | undefined;
 let cachedOryMiddleware: ReturnType<typeof createOryMiddleware> | undefined;
 
 function isLoopbackOrigin(origin: string): boolean {
-  try {
-    const parsed = new URL(origin);
-    return (
-      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-      (LOOPBACK_HOSTNAMES.has(parsed.hostname) ||
-        /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.localhost$/.test(parsed.hostname))
-    );
-  } catch {
-    return false;
-  }
+  const { hostname } = new URL(origin);
+  return (
+    LOOPBACK_HOSTNAMES.has(hostname) ||
+    /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.localhost$/.test(hostname)
+  );
 }
 
-function getHostHeaderOrigin(request: NextRequest, requestOrigin: string): string | undefined {
+function getHostHeaderOrigin(
+  request: NextRequest,
+  normalizedRequestOrigin: string | undefined,
+): string | undefined {
   const host = request.headers.get("host")?.trim();
-  if (!host) {
+  if (!host || !normalizedRequestOrigin) {
     return undefined;
   }
 
-  try {
-    const protocol = new URL(requestOrigin).protocol;
-    return httpOrigin(`${protocol}//${host}`);
-  } catch {
-    return undefined;
-  }
+  return httpOrigin(`${new URL(normalizedRequestOrigin).protocol}//${host}`);
 }
 
 function resolveOryTrustedOrigins(
@@ -56,10 +49,11 @@ function resolveOryTrustedOrigins(
     return [configuredOrigin];
   }
 
+  const normalizedRequestOrigin = httpOrigin(requestOrigin);
   const loopbackOrigins = new Set<string>();
   for (const candidate of [
-    httpOrigin(requestOrigin),
-    getHostHeaderOrigin(request, requestOrigin),
+    normalizedRequestOrigin,
+    getHostHeaderOrigin(request, normalizedRequestOrigin),
   ]) {
     if (candidate && isLoopbackOrigin(candidate)) {
       loopbackOrigins.add(candidate);
