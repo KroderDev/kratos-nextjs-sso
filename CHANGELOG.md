@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.3](https://github.com/KroderDev/kratos-nextjs-sso/compare/v0.7.2...v0.7.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **proxy:** configure shared Ory cookie domain for sibling origins ([fb4b527](https://github.com/KroderDev/kratos-nextjs-sso/commit/fb4b527bbf5a9908422a15b10b6f01391b88ca26))
+* **proxy:** configure shared Ory cookie domain for sibling origins ([7d01235](https://github.com/KroderDev/kratos-nextjs-sso/commit/7d0123552bdca0d4485660f6f8a9ecbc5255cce7))
+* **proxy:** expire legacy host-only session cookies and cover edge branches ([2aa435a](https://github.com/KroderDev/kratos-nextjs-sso/commit/2aa435a426fc8d53d43b6e47f435ee5a837f1cfc))
+
 ## [0.7.2](https://github.com/KroderDev/kratos-nextjs-sso/compare/v0.7.1...v0.7.2) (2026-12-07)
 
 
