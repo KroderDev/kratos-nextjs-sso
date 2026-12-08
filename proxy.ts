@@ -2,6 +2,7 @@ import { createOryMiddleware } from "@ory/nextjs/middleware";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import { resolveOryCookieDomain } from "./lib/ory/cookie-domain";
 import { rewriteOryResponseLocation } from "./lib/ory/url";
 import { getForwardedOrigin, isValidApplicationOrigin } from "./lib/ory/request";
 import { httpOrigin } from "./lib/ory/security";
@@ -12,12 +13,16 @@ import {
 } from "./lib/ory/logout-continuation";
 import { formatSettingsAreaCookie } from "./lib/ory/settings-state";
 import { getSettingsArea } from "./components/ory/settings-sections";
-import oryConfig, { appBaseUrl, isOryConfigured } from "./ory.config";
+import oryConfig, {
+  appBaseUrl,
+  isOryConfigured,
+  oryProviderOrigin,
+} from "./ory.config";
 
 const DEFAULT_LOCAL_TRUSTED_ORIGIN = "http://localhost:3000";
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-let cachedTrustedOriginsKey: string | undefined;
+let cachedMiddlewareKey: string | undefined;
 let cachedOryMiddleware: ReturnType<typeof createOryMiddleware> | undefined;
 
 function isLoopbackOrigin(origin: string): boolean {
@@ -65,14 +70,21 @@ function resolveOryTrustedOrigins(
     : [DEFAULT_LOCAL_TRUSTED_ORIGIN];
 }
 
-function getOryMiddleware(trustedOrigins: string[]) {
-  const key = trustedOrigins.join(",");
-  if (!cachedOryMiddleware || cachedTrustedOriginsKey !== key) {
+function getOryMiddleware(
+  trustedOrigins: string[],
+  forceCookieDomain: string | undefined,
+) {
+  const key = JSON.stringify({
+    trustedOrigins,
+    forceCookieDomain: forceCookieDomain ?? null,
+  });
+  if (!cachedOryMiddleware || cachedMiddlewareKey !== key) {
     cachedOryMiddleware = createOryMiddleware({
       project: oryConfig.project,
       trustedOrigins,
+      ...(forceCookieDomain ? { forceCookieDomain } : {}),
     });
-    cachedTrustedOriginsKey = key;
+    cachedMiddlewareKey = key;
   }
 
   return cachedOryMiddleware;
@@ -241,7 +253,12 @@ export async function proxy(request: NextRequest) {
     request,
     requestOrigin,
   );
-  const response = await getOryMiddleware(trustedOrigins)(request);
+  const forceCookieDomain = resolveOryCookieDomain({
+    appBaseUrl,
+    oryProviderOrigin,
+    explicitCookieDomain: process.env.ORY_COOKIE_DOMAIN,
+  });
+  const response = await getOryMiddleware(trustedOrigins, forceCookieDomain)(request);
   const rewritten = rewriteOryResponseLocation(response, requestOrigin);
   const completionUrl = new URL(LOGOUT_COMPLETE_PATH, requestOrigin).href;
   const params = request.nextUrl.searchParams;

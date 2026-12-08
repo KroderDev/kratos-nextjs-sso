@@ -64,6 +64,8 @@ ORY_CONSENT_REMEMBER_MODE=always
 
 `ORY_CONSENT_REMEMBER_MODE` controls whether accepted OAuth consent is remembered for future requests. It is server-only and supports `always` (the default), `prompt` to show a user checkbox, and `never` to disable remembering new consent decisions. Changing this setting does not revoke consent sessions already stored by Hydra.
 
+`ORY_COOKIE_DOMAIN` is an optional server-only override for the `Domain` attribute set on proxied Ory cookies under `@ory/nextjs` `1.1.0`. When unset, the proxy automatically derives the narrowest shared parent domain for sibling app and provider subdomains under the same registrable domain and keeps all other deployments host-only.
+
 ### 3. **Start customizing**
 
 ```bash
