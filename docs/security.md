@@ -94,6 +94,35 @@ Ory endpoint paths, initialized lazily with `@ory/nextjs`'s `trustedOrigins`
 set to the validated application origin (falling back only to loopback origins
 when `NEXT_PUBLIC_APP_URL` is unset outside production).
 
+### Proxy Cookie Domain Scoping
+
+Under `@ory/nextjs` `1.1.0`, `createOryMiddleware` strips the `Domain` attribute
+from proxied Ory `Set-Cookie` headers and emits host-only cookies unless
+`forceCookieDomain` is explicitly passed. Cookies with the `__Host-` prefix
+always remain host-only regardless of `forceCookieDomain`.
+
+[`lib/ory/cookie-domain.ts`](../lib/ory/cookie-domain.ts) resolves
+`forceCookieDomain` for [`proxy.ts`](../proxy.ts) using the Public Suffix List
+(`psl`):
+
+- **Automatic derivation (default when `ORY_COOKIE_DOMAIN` is unset or empty):**
+  When the application origin (`APP_URL` / `NEXT_PUBLIC_APP_URL`) and the
+  provider origin (`ORY_CANONICAL_URL` / `NEXT_PUBLIC_ORY_CANONICAL_URL`,
+  falling back to `ORY_SDK_URL` / `NEXT_PUBLIC_ORY_SDK_URL`) are distinct,
+  non-IP, non-loopback DNS hostnames sharing the same registrable domain, the
+  proxy derives their narrowest shared parent domain (for example,
+  `sso.tenant.example.com` and `auth.tenant.example.com` resolve to
+  `tenant.example.com`) so `ory_kratos_session` is sent during sibling-origin
+  handoff callbacks (`/login/callback`, `/consent`, `/logout`). Same-host,
+  loopback/IP, cross-site Ory Network, and shared public-suffix pairs (such as
+  `*.github.io` or `*.vercel.app`) stay host-only.
+- **Explicit override (`ORY_COOKIE_DOMAIN`, server-only):** Accepts a DNS
+  hostname with an optional single leading dot (for example `example.com` or
+  `.example.com`), rejects public suffixes, IP/loopback hosts, malformed
+  values, and domains that do not cover the configured application host, and
+  fails closed to host-only cookies without falling back to automatic
+  derivation when an explicit value is invalid.
+
 ## Provider URL Validation
 
 Ory returns URLs in several node types: form `action` attributes, anchor

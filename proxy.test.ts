@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
 const state = vi.hoisted(() => ({
@@ -51,6 +51,7 @@ import { proxy } from "./proxy";
 
 describe("proxy", () => {
   beforeEach(() => {
+    vi.stubEnv("ORY_COOKIE_DOMAIN", "");
     state.isOryConfigured = true;
     state.appBaseUrl = undefined;
     state.orySdkUrl = "https://ory.example.com";
@@ -60,6 +61,10 @@ describe("proxy", () => {
     state.rewriteCalls = [];
     vi.mocked(createOryMiddleware).mockClear();
     vi.mocked(rewriteOryResponseLocation).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it.each([401, 500, 303])("recovers failed browser logout (%s) through guarded completion", async (status) => {
@@ -524,7 +529,7 @@ describe("proxy", () => {
     }
   });
 
-  it("configures trustedOrigins from normalized appBaseUrl and caches the Ory middleware", async () => {
+  it("configures trustedOrigins and derived forceCookieDomain from normalized appBaseUrl and caches the Ory middleware", async () => {
     state.appBaseUrl = "https://Auth.Example.Com:443/";
     const createRequest = () =>
       new NextRequest("http://internal:3000/self-service/login/browser", {
@@ -545,12 +550,199 @@ describe("proxy", () => {
     expect(options).toEqual({
       project: { name: "test-project" },
       trustedOrigins: ["https://auth.example.com"],
+      forceCookieDomain: "example.com",
     });
 
     const actual = await vi.importActual<typeof import("@ory/nextjs/middleware")>(
       "@ory/nextjs/middleware",
     );
     expect(() => actual.createOryMiddleware(options)).not.toThrow();
+  });
+
+  it("omits forceCookieDomain for cross-site and same-host providers", async () => {
+    state.appBaseUrl = "https://sso.example.com";
+    state.orySdkUrl = "https://slug.projects.oryapis.com";
+    state.oryCanonicalUrl = "";
+
+    const createRequest = () =>
+      new NextRequest("http://internal:3000/self-service/login/browser", {
+        headers: {
+          "x-forwarded-host": "sso.example.com",
+          "x-forwarded-proto": "https",
+        },
+      });
+
+    await proxy(createRequest());
+
+    const crossSiteOptions = vi.mocked(createOryMiddleware).mock.calls[0]?.[0];
+    expect(crossSiteOptions).toEqual({
+      project: { name: "test-project" },
+      trustedOrigins: ["https://sso.example.com"],
+    });
+    expect(crossSiteOptions).not.toHaveProperty("forceCookieDomain");
+
+    state.orySdkUrl = "https://sso.example.com";
+    await proxy(createRequest());
+    expect(createOryMiddleware).toHaveBeenCalledTimes(1);
+  });
+
+  it("reinitializes cached Ory middleware when forceCookieDomain changes with the same trustedOrigins", async () => {
+    state.appBaseUrl = "https://sso.tenant.example.com";
+    state.orySdkUrl = "https://slug.projects.oryapis.com";
+    state.oryCanonicalUrl = "";
+
+    const createRequest = () =>
+      new NextRequest("http://internal:3000/self-service/login/browser", {
+        headers: {
+          "x-forwarded-host": "sso.tenant.example.com",
+          "x-forwarded-proto": "https",
+        },
+      });
+
+    try {
+      await proxy(createRequest());
+
+      state.oryCanonicalUrl = "https://auth.tenant.example.com";
+      await proxy(createRequest());
+
+      vi.stubEnv("ORY_COOKIE_DOMAIN", ".example.com");
+      await proxy(createRequest());
+
+      vi.stubEnv("ORY_COOKIE_DOMAIN", "com");
+      await proxy(createRequest());
+
+      const calls = vi.mocked(createOryMiddleware).mock.calls.map(([options]) => options);
+      expect(calls).toEqual([
+        {
+          project: { name: "test-project" },
+          trustedOrigins: ["https://sso.tenant.example.com"],
+        },
+        {
+          project: { name: "test-project" },
+          trustedOrigins: ["https://sso.tenant.example.com"],
+          forceCookieDomain: "tenant.example.com",
+        },
+        {
+          project: { name: "test-project" },
+          trustedOrigins: ["https://sso.tenant.example.com"],
+          forceCookieDomain: "example.com",
+        },
+        {
+          project: { name: "test-project" },
+          trustedOrigins: ["https://sso.tenant.example.com"],
+        },
+      ]);
+      expect(calls[3]).not.toHaveProperty("forceCookieDomain");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("emits Domain on proxied Ory cookies while keeping __Host- cookies host-only with real @ory/nextjs/middleware", async () => {
+    const actual = await vi.importActual<typeof import("@ory/nextjs/middleware")>(
+      "@ory/nextjs/middleware",
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const headers = new Headers();
+      headers.append(
+        "set-cookie",
+        "ory_kratos_session=session-token; Path=/; HttpOnly; SameSite=Lax; Domain=auth.example.com",
+      );
+      headers.append(
+        "set-cookie",
+        "__Host-ory_csrf_token=csrf-token; Path=/; HttpOnly; Secure; SameSite=Lax",
+      );
+      return new Response(JSON.stringify({ id: "flow-1" }), {
+        status: 200,
+        headers,
+      });
+    });
+
+    vi.stubEnv("NEXT_PUBLIC_ORY_SDK_URL", "https://auth.example.com");
+
+    try {
+      const sharedMiddleware = actual.createOryMiddleware({
+        project: { name: "test-project" },
+        trustedOrigins: ["https://sso.example.com"],
+        forceCookieDomain: "example.com",
+      });
+      const sharedResponse = await sharedMiddleware(
+        new NextRequest("https://sso.example.com/self-service/login/browser", {
+          headers: {
+            host: "sso.example.com",
+            "x-forwarded-host": "sso.example.com",
+            "x-forwarded-proto": "https",
+          },
+        }),
+      );
+
+      const sharedCookies = sharedResponse.headers.getSetCookie();
+      const sessionCookie = sharedCookies.find((cookie) =>
+        cookie.startsWith("ory_kratos_session="),
+      );
+      const hostCookie = sharedCookies.find((cookie) =>
+        cookie.startsWith("__Host-ory_csrf_token="),
+      );
+
+      expect(sessionCookie).toBeDefined();
+      expect(sessionCookie).toMatch(/;\s*Domain=example\.com\b/i);
+      expect(hostCookie).toBeDefined();
+      expect(hostCookie).not.toMatch(/;\s*Domain=/i);
+
+      const hostOnlyMiddleware = actual.createOryMiddleware({
+        project: { name: "test-project" },
+        trustedOrigins: ["https://sso.example.com"],
+      });
+      const hostOnlyResponse = await hostOnlyMiddleware(
+        new NextRequest("https://sso.example.com/self-service/login/browser", {
+          headers: {
+            host: "sso.example.com",
+            "x-forwarded-host": "sso.example.com",
+            "x-forwarded-proto": "https",
+          },
+        }),
+      );
+
+      const hostOnlyCookies = hostOnlyResponse.headers.getSetCookie();
+      const hostOnlySessionCookie = hostOnlyCookies.find((cookie) =>
+        cookie.startsWith("ory_kratos_session="),
+      );
+      expect(hostOnlySessionCookie).toBeDefined();
+      expect(hostOnlySessionCookie).not.toMatch(/;\s*Domain=/i);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("expires legacy host-only ory_kratos_session cookies when proxy issues a domain-scoped session cookie", async () => {
+    state.appBaseUrl = "https://sso.example.com";
+    state.orySdkUrl = "https://auth.example.com";
+    state.oryCanonicalUrl = "";
+    state.middlewareResponse = new Response(null, {
+      status: 303,
+      headers: [
+        ["location", "https://sso.example.com/dashboard"],
+        [
+          "set-cookie",
+          "ory_kratos_session=new-session; Path=/; HttpOnly; SameSite=Lax; Secure; Domain=example.com",
+        ],
+      ],
+    });
+
+    const response = await proxy(
+      new NextRequest("http://internal:3000/self-service/login?flow=1", {
+        headers: {
+          "x-forwarded-host": "sso.example.com",
+          "x-forwarded-proto": "https",
+        },
+      }),
+    );
+
+    expect(response.headers.getSetCookie()).toEqual([
+      "ory_kratos_session=new-session; Path=/; HttpOnly; SameSite=Lax; Secure; Domain=example.com",
+      "ory_kratos_session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; SameSite=Lax; Secure",
+    ]);
   });
 
   it("trusts only loopback origins when appBaseUrl is unset in non-production", async () => {

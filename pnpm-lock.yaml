@@ -220,6 +220,9 @@ importers:
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      psl:
+        specifier: ^1.15.0
+        version: 1.15.0
       react:
         specifier: 19.3.1
         version: 19.3.1
