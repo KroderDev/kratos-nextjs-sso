@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveOryCookieDomain } from "./cookie-domain";
+import {
+  expireLegacyHostOnlySessionCookies,
+  resolveOryCookieDomain,
+} from "./cookie-domain";
 
 describe("resolveOryCookieDomain", () => {
   describe("automatic derivation when ORY_COOKIE_DOMAIN is unset or empty", () => {
@@ -143,6 +146,16 @@ describe("resolveOryCookieDomain", () => {
         "https://auth.other.com",
       ],
       [
+        "different top-level domains with no shared suffix",
+        "https://sso.example.com",
+        "https://auth.example.net",
+      ],
+      [
+        "unlisted .local hosts",
+        "https://sso.example.local",
+        "https://auth.example.local",
+      ],
+      [
         "hosts sharing only github.io public suffix",
         "https://app1.github.io",
         "https://app2.github.io",
@@ -259,5 +272,77 @@ describe("resolveOryCookieDomain", () => {
         }),
       ).toBeUndefined();
     });
+  });
+});
+
+describe("expireLegacyHostOnlySessionCookies", () => {
+  it("does nothing when forceCookieDomain is unset or response has no Set-Cookie headers", () => {
+    const hostOnlyResponse = new Response(null, {
+      headers: {
+        "set-cookie": "ory_kratos_session=token; Path=/; HttpOnly; SameSite=Lax; Domain=example.com",
+      },
+    });
+    expireLegacyHostOnlySessionCookies(hostOnlyResponse, undefined);
+    expect(hostOnlyResponse.headers.getSetCookie()).toHaveLength(1);
+
+    const emptyResponse = new Response(null);
+    expireLegacyHostOnlySessionCookies(emptyResponse, "example.com");
+    expect(emptyResponse.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("appends a host-only Max-Age=0 clearing cookie when a domain-scoped ory_kratos_session is issued", () => {
+    const response = new Response(null, {
+      headers: [
+        [
+          "set-cookie",
+          "ory_kratos_session=session-token; Path=/auth; HttpOnly; SameSite=Lax; Secure; Domain=example.com",
+        ],
+        [
+          "set-cookie",
+          "__Host-ory_csrf_token=csrf-token; Path=/; HttpOnly; Secure; SameSite=Lax",
+        ],
+      ],
+    });
+
+    expireLegacyHostOnlySessionCookies(response, "example.com");
+
+    expect(response.headers.getSetCookie()).toEqual([
+      "ory_kratos_session=session-token; Path=/auth; HttpOnly; SameSite=Lax; Secure; Domain=example.com",
+      "__Host-ory_csrf_token=csrf-token; Path=/; HttpOnly; Secure; SameSite=Lax",
+      "ory_kratos_session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/auth; HttpOnly; SameSite=Lax; Secure",
+    ]);
+  });
+
+  it("defaults Path to / and omits optional attributes when absent on the domain-scoped cookie", () => {
+    const response = new Response(null, {
+      headers: [
+        ["set-cookie", "ory_kratos_session=session-token; Domain=example.com"],
+        ["set-cookie", "ory_kratos_session=session-token-2; Domain=example.com"],
+      ],
+    });
+
+    expireLegacyHostOnlySessionCookies(response, "example.com");
+
+    expect(response.headers.getSetCookie()).toEqual([
+      "ory_kratos_session=session-token; Domain=example.com",
+      "ory_kratos_session=session-token-2; Domain=example.com",
+      "ory_kratos_session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/",
+    ]);
+  });
+
+  it("does not append a duplicate host-only clear when the response already includes a host-only ory_kratos_session on that path", () => {
+    const response = new Response(null, {
+      headers: [
+        ["set-cookie", "ory_kratos_session=session-token; Path=/; Domain=example.com"],
+        ["set-cookie", "ory_kratos_session=; Max-Age=0; Path=/"],
+      ],
+    });
+
+    expireLegacyHostOnlySessionCookies(response, "example.com");
+
+    expect(response.headers.getSetCookie()).toEqual([
+      "ory_kratos_session=session-token; Path=/; Domain=example.com",
+      "ory_kratos_session=; Max-Age=0; Path=/",
+    ]);
   });
 });

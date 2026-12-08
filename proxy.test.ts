@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
 const state = vi.hoisted(() => ({
@@ -51,6 +51,7 @@ import { proxy } from "./proxy";
 
 describe("proxy", () => {
   beforeEach(() => {
+    vi.stubEnv("ORY_COOKIE_DOMAIN", "");
     state.isOryConfigured = true;
     state.appBaseUrl = undefined;
     state.orySdkUrl = "https://ory.example.com";
@@ -60,6 +61,10 @@ describe("proxy", () => {
     state.rewriteCalls = [];
     vi.mocked(createOryMiddleware).mockClear();
     vi.mocked(rewriteOryResponseLocation).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it.each([401, 500, 303])("recovers failed browser logout (%s) through guarded completion", async (status) => {
@@ -708,6 +713,36 @@ describe("proxy", () => {
       fetchSpy.mockRestore();
       vi.unstubAllEnvs();
     }
+  });
+
+  it("expires legacy host-only ory_kratos_session cookies when proxy issues a domain-scoped session cookie", async () => {
+    state.appBaseUrl = "https://sso.example.com";
+    state.orySdkUrl = "https://auth.example.com";
+    state.oryCanonicalUrl = "";
+    state.middlewareResponse = new Response(null, {
+      status: 303,
+      headers: [
+        ["location", "https://sso.example.com/dashboard"],
+        [
+          "set-cookie",
+          "ory_kratos_session=new-session; Path=/; HttpOnly; SameSite=Lax; Secure; Domain=example.com",
+        ],
+      ],
+    });
+
+    const response = await proxy(
+      new NextRequest("http://internal:3000/self-service/login?flow=1", {
+        headers: {
+          "x-forwarded-host": "sso.example.com",
+          "x-forwarded-proto": "https",
+        },
+      }),
+    );
+
+    expect(response.headers.getSetCookie()).toEqual([
+      "ory_kratos_session=new-session; Path=/; HttpOnly; SameSite=Lax; Secure; Domain=example.com",
+      "ory_kratos_session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; SameSite=Lax; Secure",
+    ]);
   });
 
   it("trusts only loopback origins when appBaseUrl is unset in non-production", async () => {

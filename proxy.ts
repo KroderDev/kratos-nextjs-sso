@@ -2,7 +2,10 @@ import { createOryMiddleware } from "@ory/nextjs/middleware";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-import { resolveOryCookieDomain } from "./lib/ory/cookie-domain";
+import {
+  expireLegacyHostOnlySessionCookies,
+  resolveOryCookieDomain,
+} from "./lib/ory/cookie-domain";
 import { rewriteOryResponseLocation } from "./lib/ory/url";
 import { getForwardedOrigin, isValidApplicationOrigin } from "./lib/ory/request";
 import { httpOrigin } from "./lib/ory/security";
@@ -260,6 +263,7 @@ export async function proxy(request: NextRequest) {
   });
   const response = await getOryMiddleware(trustedOrigins, forceCookieDomain)(request);
   const rewritten = rewriteOryResponseLocation(response, requestOrigin);
+  expireLegacyHostOnlySessionCookies(rewritten, forceCookieDomain);
   const completionUrl = new URL(LOGOUT_COMPLETE_PATH, requestOrigin).href;
   const params = request.nextUrl.searchParams;
   // Kratos v26.2.0 forwards an error when the session disappears between
